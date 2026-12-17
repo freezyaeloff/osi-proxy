@@ -134,6 +134,7 @@ int cache_append(cache_entry_t *entry, const void *data, size_t size)
 
     memcpy(entry->data + entry->size, data, size);
     entry->size = needed;
+    pthread_cond_broadcast(&entry->changed);
     pthread_mutex_unlock(&entry->lock);
     return 0;
 }
@@ -150,7 +151,11 @@ ssize_t cache_read(cache_entry_t *entry, size_t offset, void *data, size_t size)
 {
     pthread_mutex_lock(&entry->lock);
     while (entry->state == LOADING)
+    {
+        if (offset < entry->size)
+            break;
         pthread_cond_wait(&entry->changed, &entry->lock);
+    }
 
     if (entry->state == FAILED || offset == entry->size) {
         ssize_t result = entry->state == READY ? 0 : -1;
